@@ -1,0 +1,31 @@
+# Copyright 2026 BitWise Media Group Ltd
+# SPDX-License-Identifier: MIT
+#
+# technical-docs-app-manifests consumes the shared toolchain
+# (bitwise-media-group/toolchain) as the .mise/ submodule: mise loads its
+# config.toml natively as .mise/config.toml (the pinned tools and the [vars]
+# knob defaults), and this file selects the task files. The containers
+# archetype builds the tldr server image and packages the manifests artifact
+# with `patchy build` (patchy.yaml), and pins everything the validation
+# harness needs - kustomize, kubeconform, yq, flux-operator, kubescape,
+# terraform - as shared pins, as are golangci-lint and gotestsum. The server's
+# Go and govulncheck are pinned below (locked in mise.lock), as every Go repo
+# pins them: govulncheck must be `go install`ed by the same Go the server
+# builds with, and the Dockerfile's builder image tracks the same Go. tasks.toml adds the Go gates (the go archetype's
+# scripts, which archetypes cannot stack to provide), the harness and the
+# module tests; the Makefile is a thin forwarder
+# (.mise/archetypes/containers/include.mk).
+
+[task_config]
+# common (prose fmt/lint + license, container, shell and workflow lint, the
+# docs site), then the containers archetype (build, publish, the rollups),
+# then the repo-local tasks; tasks.toml is included LAST so its same-named
+# tasks (lint, lint-kustomize, fmt, test, ci, pr) win over both.
+includes = [".mise/common/tasks.toml", ".mise/archetypes/containers/tasks.toml", "tasks.toml"]
+
+[settings]
+lockfile = true
+
+[tools]
+go = "1.27.4"
+"go:golang.org/x/vuln/cmd/govulncheck" = "1.8.0"

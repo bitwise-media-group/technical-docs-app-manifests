@@ -1,0 +1,19 @@
+# validate.sh working tree
+.build/
+
+# go test coverage (gotestsum junit + profile)
+/coverage/
+
+# terraform working state (the modules are only ever init -backend=false here)
+.terraform/
+*.tfstate
+*.tfstate.*
+
+# docs site (zensical) build output, cache and python env
+/site/
+/.cache/
+/.venv/
+
+# claude code
+/.claude/**
+!/.claude/settings.json

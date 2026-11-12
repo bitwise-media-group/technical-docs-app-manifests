@@ -1,0 +1,410 @@
+<!--
+ Copyright 2026 BitWise Media Group Ltd
+ SPDX-License-Identifier: MIT
+-->
+
+{#- overrides/home.html — custom landing for the technical-docs-app-manifests docs, on the flux-containers landing's layout
+(hero, terminal showcase, marquee, connected feature grid, cards, steps) in the parent BitWise Media Group palette via
+the scheme-scoped --bw-* tokens in docs/stylesheets/extra.css. Injected full-bleed between the header and the page body
+via the `tabs` block; the article `content` block is emptied, index.md sets `hide: [navigation, toc]`, and extra.css
+drops the empty .md-content on this page.
+
+The module cards and count are read from the "Modules" nav section, each card's blurb from that page's `description`
+front matter — so adding a module to zensical.toml is all the landing needs. -#}
+{% extends "main.html" %}
+{% block tabs %}
+{{ super() }}
+{%- set pam_section = nav.items | selectattr("title", "equalto", "Modules") | first -%}
+{%- set pam_modules = pam_section.children | list %}
+<div class="pam">
+    <!-- HERO -->
+    <header class="pam-hero">
+        <div class="pam-hero__grid"></div>
+        <div class="pam-hero__glow"></div>
+        <img class="pam-hero__mark" src="{{ 'assets/logo-mark.svg' | url }}" alt="" aria-hidden="true" />
+        <div class="pam-hero__inner">
+            <div class="pam-kicker"><span class="pam-dot"></span>// Private documentation hosting</div>
+            <h1 class="pam-title">Every docs site.<br /><em>One sign-in.</em></h1>
+            <p class="pam-lede">
+                <code>tldr</code> serves every project's documentation site from a bucket, behind dex, with GitHub
+                Pages paths and an index generated at <code>/</code>. Publishes are atomic, old deploys are pruned,
+                and one per-cloud terraform module installs the lot: the bucket, its grants and the signed
+                <code>manifests/tldr</code> image.
+            </p>
+            <div class="pam-term">
+                <div class="pam-term__bar">
+                    <span class="pam-dots"><i></i><i></i><i></i></span><span>zsh — technical-docs-app-manifests</span>
+                </div>
+                <div class="pam-copy">
+                    <span class="pam-p">$</span>
+                    <code>make test</code>
+                    <div class="md-code__nav">
+                        <button class="md-code__button" type="button" data-md-type="copy" title="Copy to clipboard"
+                            aria-label="Copy to clipboard"></button>
+                    </div>
+                </div>
+                <div class="pam-copy">
+                    <span class="pam-p">$</span>
+                    <code>tldr publish --bucket gs://ci-tldr --site my-repo --dir site</code>
+                    <div class="md-code__nav">
+                        <button class="md-code__button" type="button" data-md-type="copy" title="Copy to clipboard"
+                            aria-label="Copy to clipboard"></button>
+                    </div>
+                </div>
+                <div class="pam-copy">
+                    <span class="pam-p">$</span>
+                    <code>make serve</code>
+                    <div class="md-code__nav">
+                        <button class="md-code__button" type="button" data-md-type="copy" title="Copy to clipboard"
+                            aria-label="Copy to clipboard"></button>
+                    </div>
+                </div>
+            </div>
+            <div class="pam-cta">
+                <a class="pam-btn pam-btn--primary" href="{{ 'getting-started/installing/' | url }}">
+                    Install tldr
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M5 12h14" />
+                        <path d="m12 5 7 7-7 7" />
+                    </svg>
+                </a>
+                <a class="pam-btn pam-btn--secondary" href="{{ 'concepts/seed-contract/' | url }}">The seed contract</a>
+                <a class="pam-btn pam-btn--ghost" href="{{ config.repo_url }}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path
+                            d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.08-1.25-.27-2.48-1-3.5.28-1.15.28-2.35 0-3.5 0 0-1 0-3 1.5-2.64-.5-5.36-.5-8 0C6 4 5 4 5 4c-.3 1.15-.3 2.35 0 3.5A5.4 5.4 0 0 0 4 11c0 3.5 3 5.5 6 5.5-.39.49-.68 1.05-.85 1.65-.17.6-.22 1.23-.15 1.85v4" />
+                        <path d="M9 18c-4.51 2-5-2-7-2" />
+                    </svg>
+                    Browse the code
+                </a>
+            </div>
+        </div>
+    </header>
+
+    <!-- TERMINAL SHOWCASE -->
+    <section class="pam-shot">
+        <div class="pam-shot__frame">
+            <div class="pam-shot__bar">
+                <span class="pam-dots"><i></i><i></i><i></i></span>
+                <span class="pam-title-sm">technical-docs-app-manifests · make test</span>
+                <span class="pam-live">● ci</span>
+            </div>
+            <div class="pam-panes">
+                <div class="pam-pane">
+                    <div class="pam-pane__head"><b>1</b><span>tldr.tf</span></div>
+                    <div class="pam-pane__body pam-toml">
+                        <div><span class="s">module</span> <span class="v">"tldr"</span> {</div>
+                        <div>&nbsp;&nbsp;<span class="k">source</span> = <span class="v">"…//modules/aws?ref=vX.Y.Z"</span></div>
+                        <div>&nbsp;</div>
+                        <div>&nbsp;&nbsp;<span class="k">cluster</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= <span class="v">…outputs.application_target</span></div>
+                        <div>&nbsp;&nbsp;<span class="k">host</span>&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;= <span class="v">"oss"</span></div>
+                        <div>&nbsp;&nbsp;<span class="k">publishers</span>&nbsp;&nbsp;= [<span class="v">"arn:aws:iam::…:role/docs"</span>]</div>
+                        <div>}</div>
+                        <div class="pam-pane__sep"><span class="c"># then: https://oss.&lt;domain&gt;/</span></div>
+                    </div>
+                </div>
+                <div class="pam-pane">
+                    <div class="pam-pane__head"><b>2</b><span>make test</span></div>
+                    <div class="pam-pane__body">
+                        <div class="pam-dim">$ make test <span class="pam-blink"></span></div>
+                        <div class="pam-run"><span class="t">go</span><span class="d">resolver · auth · publish · cleanup, -race</span><span class="ok">✓</span></div>
+                        <div class="pam-run"><span class="t">build</span><span class="d">{aws,google} × {keyless,keyed}</span><span class="ok">✓</span></div>
+                        <div class="pam-run"><span class="t">subst</span><span class="d">cluster-vars + tldr-vars, strict, null-guarded</span><span class="ok">✓</span></div>
+                        <div class="pam-run"><span class="t">guard</span><span class="d">own image only · route = dex redirect</span><span class="ok">✓</span></div>
+                        <div class="pam-run"><span class="t">schema</span><span class="d">kubeconform · Flux + vendored CRDs</span><span class="ok">✓</span></div>
+                        <div class="pam-run"><span class="t">tf</span><span class="d">terraform test · aws · google</span><span class="ok">✓</span></div>
+                        <div class="pam-pane__sep pam-ok">→ merge, and release.yaml signs it keylessly</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <p class="pam-shot__cap">
+            One <b>module call</b> creates the bucket and seeds the image; the <b>tests</b> prove the server and every
+            tree it ships before a release reaches a cluster.
+        </p>
+    </section>
+
+    <!-- MARQUEE -->
+    {#- What the image puts on a cluster. Rendered twice so the translateX(-50%) scroll loops seamlessly; aria-hidden
+    because it is decorative and would otherwise be announced twice. -#}
+    {%- set pam_objects = [
+        "Namespace/tldr", "Deployment/tldr", "HTTPRoute/tldr", "DexClient/tldr", "CronJob/tldr-cleanup",
+        "ResourceSet/tldr-manifests", "Kustomization/tldr", "ResourceSetInputProvider/tldr-image",
+        "ImageValidatingPolicy/verify-tldr-signature", "PolicyException/tldr-images",
+    ] %}
+    <div class="pam-marquee" aria-hidden="true">
+        <div class="pam-marquee__track">
+            {% for i in [1, 2] %}{% for o in pam_objects %}<span>{{ o }}</span>{% endfor %}{% endfor %}
+        </div>
+    </div>
+
+    <!-- STATS -->
+    <section class="pam-stats-wrap">
+        <div class="pam-stats">
+            <div class="pam-stat"><b>2</b><small>signed artifacts</small></div>
+            <div class="pam-stat"><b>2</b><small>clouds · EKS + GKE</small></div>
+            <div class="pam-stat"><b>{{ pam_modules | length }}</b><small>terraform modules</small></div>
+            <div class="pam-stat"><b class="pam-ink">1</b><small>sign-in for every site</small></div>
+        </div>
+    </section>
+
+    <!-- WHAT THE IMAGE GIVES A CLUSTER -->
+    <section class="pam-section">
+        <h2 class="pam-eyebrow">// AN APPLICATION, NOT A PLATFORM COMPONENT</h2>
+        <p class="pam-lead">The platform provides dex, the gateway and the signature policy. The server, its bucket and
+            its sign-in are this image's alone.</p>
+        <div class="pam-conn pam-grid-3">
+            <div class="pam-feat">
+                <div class="pam-glyph" style="background: var(--bw-orange)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m7.5 4.27 9 5.15" />
+                        <path
+                            d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+                        <path d="m3.3 7 8.7 5 8.7-5" />
+                        <path d="M12 22V12" />
+                    </svg>
+                </div>
+                <h3>Atomic publishes</h3>
+                <p>
+                    <code>tldr publish</code> uploads a whole deploy, then moves the site's pointer in one write:
+                    readers see the old site or the new one, never a mix.
+                </p>
+            </div>
+            <div class="pam-feat">
+                <div class="pam-glyph" style="background: var(--bw-orange-2)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                        <path d="M3 3v5h5" />
+                        <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                        <path d="M16 16h5v5" />
+                    </svg>
+                </div>
+                <h3>Pruned automatically</h3>
+                <p>
+                    A CronJob keeps each site's live deploy and the newest few rollback targets, and never touches an
+                    upload still in flight.
+                </p>
+            </div>
+            <div class="pam-feat">
+                <div class="pam-glyph" style="background: var(--bw-amber)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M4 9h16" />
+                        <path d="M4 15h16" />
+                        <path d="M10 3 8 21" />
+                        <path d="m16 3-2 18" />
+                    </svg>
+                </div>
+                <h3>GitHub Pages paths</h3>
+                <p>
+                    <code>/&lt;site&gt;/a/b/</code>, the trailing-slash redirect, <code>.html</code> fallbacks and the
+                    site's own <code>404.html</code>: sites built for Pages serve unchanged.
+                </p>
+            </div>
+            <div class="pam-feat">
+                <div class="pam-glyph" style="background: var(--bw-green)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                    </svg>
+                </div>
+                <h3>Behind dex, fail closed</h3>
+                <p>
+                    OIDC with PKCE and a sealed, stateless session cookie. The seed depends on dex, so a cluster
+                    without it never serves the docs at all.
+                </p>
+            </div>
+            <div class="pam-feat">
+                <div class="pam-glyph" style="background: var(--bw-orange)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="8" r="5" />
+                        <path d="M20 21a8 8 0 0 0-16 0" />
+                    </svg>
+                </div>
+                <h3>An index nobody edits</h3>
+                <p>
+                    <code>/</code> lists every published site from the bucket itself, with its title, description and
+                    last publish; <code>/_/sites.json</code> serves the same.
+                </p>
+            </div>
+            <div class="pam-feat">
+                <div class="pam-glyph" style="background: var(--bw-orange-2)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path
+                            d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+                        <path d="m9 12 2 2 4-4" />
+                    </svg>
+                </div>
+                <h3>Signed and verified</h3>
+                <p>
+                    The image's own policy verifies the server against this repository's signature and everything else
+                    against the platform's: one policy per image, no gaps.
+                </p>
+            </div>
+        </div>
+    </section>
+
+    <!-- MODULES -->
+    <section class="pam-section">
+        <h2 class="pam-eyebrow">// THE INSTALLERS</h2>
+        <p class="pam-lead">One module call against a cluster's <code>application_target</code>, from any root.</p>
+        <div class="pam-card-grid">
+            {% for m in pam_modules %}
+            <a class="pam-card" href="{{ m.url | url }}">
+                <span class="pam-card__name">{{ m.title }}</span>
+                <p>{{ m.meta.description if m.meta and m.meta.description else "" }}</p>
+                <code>modules/{{ m.title }}</code>
+            </a>
+            {% endfor %}
+            <a class="pam-card pam-card--common" href="{{ 'reference/variables/' | url }}">
+                <span class="pam-card__name">tldr-vars</span>
+                <p>The application's own substitution ConfigMap, and the platform keys the image reads beside it.</p>
+                <code>reference/variables</code>
+            </a>
+        </div>
+    </section>
+
+    <!-- THE TASKS -->
+    <section class="pam-section">
+        <h2 class="pam-eyebrow">// THIN TASKS OVER THE SHARED TOOLCHAIN</h2>
+        <p class="pam-lead--sm">Every verb is a mise task; <code>make</code> only forwards.</p>
+        <div class="pam-cmdcard">
+            <div class="pam-cmdcard__bar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"
+                    stroke-linejoin="round" aria-hidden="true">
+                    <polyline points="4 17 10 11 4 5" />
+                    <line x1="12" x2="20" y1="19" y2="19" />
+                </svg>
+                <span>make help</span>
+            </div>
+            <div class="pam-cmdcard__list">
+                <div class="pam-cmdrow">
+                    <code><span class="p">$</span> make test</code><span class="cmt"># go test, render + schema-validate, terraform test</span>
+                </div>
+                <div class="pam-cmdrow">
+                    <code><span class="p">$</span> make test-manifests</code><span class="cmt"># the render + substitution + kubeconform harness</span>
+                </div>
+                <div class="pam-cmdrow">
+                    <code><span class="p">$</span> make test-modules</code><span class="cmt"># terraform test, mocked providers</span>
+                </div>
+                <div class="pam-cmdrow">
+                    <code><span class="p">$</span> make lint</code><span class="cmt"># license, go, prose, shell, workflows, kubescape</span>
+                </div>
+                <div class="pam-cmdrow">
+                    <code><span class="p">$</span> make pr</code><span class="cmt"># fmt + lint + test + docs build</span>
+                </div>
+                <div class="pam-cmdrow">
+                    <code><span class="p">$</span> make serve</code><span class="cmt"># preview this site on localhost:8008</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- THREE STEPS -->
+    <section class="pam-section pam-section--last">
+        <h2 class="pam-eyebrow">// FROM MODULE CALL TO RUNNING APPLICATION</h2>
+        <div class="pam-conn pam-steps">
+            <div class="pam-step">
+                <div class="pam-step__body">
+                    <div class="pam-step__num">01</div>
+                    <h3>Seed</h3>
+                    <p>Apply <code>module "tldr"</code> against the cluster's <code>application_target</code>: the
+                        bucket, its grants, the seed and <code>tldr-vars</code>.</p>
+                    <a class="pam-step__alt" href="{{ 'getting-started/installing/' | url }}">Installing tldr
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M5 12h14" />
+                            <path d="m12 5 7 7-7 7" />
+                        </svg>
+                    </a>
+                </div>
+                <div class="pam-cmd">
+                    <span class="pam-p">$</span>
+                    <code>terraform apply</code>
+                    <div class="md-code__nav">
+                        <button class="md-code__button" type="button" data-md-type="copy" title="Copy to clipboard"
+                            aria-label="Copy to clipboard"></button>
+                    </div>
+                </div>
+            </div>
+            <div class="pam-step">
+                <div class="pam-step__body">
+                    <div class="pam-step__num">02</div>
+                    <h3>Reconcile</h3>
+                    <p>Flux resolves the newest build in range and applies it. Terraform keeps the range, gates,
+                        verify identity and interval; the image keeps everything it deploys.</p>
+                    <a class="pam-step__alt" href="{{ 'concepts/seed-contract/' | url }}">The seed contract
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M5 12h14" />
+                            <path d="m12 5 7 7-7 7" />
+                        </svg>
+                    </a>
+                </div>
+                <div class="pam-cmd">
+                    <span class="pam-p">$</span>
+                    <code>flux get kustomizations tldr</code>
+                    <div class="md-code__nav">
+                        <button class="md-code__button" type="button" data-md-type="copy" title="Copy to clipboard"
+                            aria-label="Copy to clipboard"></button>
+                    </div>
+                </div>
+            </div>
+            <div class="pam-step">
+                <div class="pam-step__body">
+                    <div class="pam-step__num">03</div>
+                    <h3>Publish</h3>
+                    <p>CI builds a site and runs <code>tldr publish</code> with its own identity; the index shows it
+                        within thirty seconds.</p>
+                    <a class="pam-step__alt" href="{{ 'concepts/publishing/' | url }}">Publishing &amp; cleanup
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M5 12h14" />
+                            <path d="m12 5 7 7-7 7" />
+                        </svg>
+                    </a>
+                </div>
+                <div class="pam-cmd">
+                    <span class="pam-p">$</span>
+                    <code>tldr publish --site my-repo --dir site</code>
+                    <div class="md-code__nav">
+                        <button class="md-code__button" type="button" data-md-type="copy" title="Copy to clipboard"
+                            aria-label="Copy to clipboard"></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>
+<script>
+    // Wire the landing-page copy buttons. Delegated on document so it survives instant navigation; scoped to
+    // .pam-copy / .pam-cmd so it never touches zensical's own code-block copy buttons. Strips the leading "$ " prompt,
+    // then reuses zensical's own snackbar element so the feedback matches the native code-block copy button exactly.
+    document.addEventListener("click", function (e) {
+        var btn = e.target.closest(".pam-copy .md-code__button, .pam-cmd .md-code__button");
+        if (!btn) return;
+        var row = btn.closest(".pam-copy, .pam-cmd");
+        var code = row && row.querySelector("code");
+        if (!code) return;
+        navigator.clipboard.writeText(code.textContent.replace(/^\s*\$\s+/, "")).then(function () {
+            btn.focus();
+            var dialog = document.querySelector("[data-md-component=dialog]");
+            if (!dialog) return;
+            (dialog.querySelector(".md-dialog__inner") || dialog).textContent = "Copied to clipboard";
+            dialog.classList.add("md-dialog--active");
+            window.clearTimeout(dialog.pamResetTimer);
+            dialog.pamResetTimer = window.setTimeout(function () {
+                dialog.classList.remove("md-dialog--active");
+            }, 2000);
+        });
+    });
+</script>
+{% endblock %}
+{% block content %}{% endblock %}
