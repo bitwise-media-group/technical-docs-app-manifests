@@ -1,0 +1,11 @@
+# Copyright 2026 BitWise Media Group Ltd
+# SPDX-License-Identifier: MIT
+
+# Build context for the Dockerfile: only the Go module and its sources. Tests
+# ride along with their packages (go build ignores them); nothing else in the
+# repo - manifests, modules, docs, the toolchain submodule - reaches the image.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/

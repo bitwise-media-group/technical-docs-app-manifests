@@ -1,0 +1,184 @@
+// Copyright 2026 BitWise Media Group Ltd
+// SPDX-License-Identifier: MIT
+
+// Package publish uploads a built site as a new deploy and then points the
+// site at it. The pointer (site.json) is written only after every file of the
+// deploy is in the bucket, so readers switch from the old deploy to the new
+// one in a single write; a publish that fails part-way leaves the old deploy
+// live and an orphaned deploy that cleanup removes.
+package publish
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/BurntSushi/toml"
+	"gocloud.dev/blob"
+	"golang.org/x/sync/errgroup"
+
+	"github.com/bitwise-media-group/technical-docs-app-manifests/internal/content"
+	"github.com/bitwise-media-group/technical-docs-app-manifests/internal/site"
+)
+
+// Options configures one publish.
+type Options struct {
+	Bucket *blob.Bucket
+	// Site is the site name (the first path segment it is served under).
+	Site string
+	// Dir is the built site's root (zensical's site/).
+	Dir string
+	// Title, Description and RepoURL are what the index lists.
+	Title       string
+	Description string
+	RepoURL     string
+	// Commit names the deploy (shortened to 7 characters).
+	Commit string
+	// Parallel bounds concurrent uploads.
+	Parallel int
+	// Now is the clock (tests).
+	Now func() time.Time
+}
+
+// Result describes a finished publish.
+type Result struct {
+	Deploy string
+	Files  int64
+	Bytes  int64
+}
+
+// Run uploads opts.Dir as a new deploy and points opts.Site at it.
+func Run(ctx context.Context, opts Options) (*Result, error) {
+	if err := site.ValidName(opts.Site); err != nil {
+		return nil, err
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	if opts.Parallel <= 0 {
+		opts.Parallel = 16
+	}
+	if opts.Title == "" {
+		opts.Title = opts.Site
+	}
+	info, err := os.Stat(opts.Dir)
+	if err != nil {
+		return nil, err
+	}
+	if !info.IsDir() {
+		return nil, fmt.Errorf("%s is not a directory", opts.Dir)
+	}
+	if _, err := os.Stat(filepath.Join(opts.Dir, "index.html")); err != nil {
+		return nil, fmt.Errorf("%s has no index.html: is it a built site?", opts.Dir)
+	}
+	now := opts.Now()
+	id, err := site.NewDeployID(now, opts.Commit)
+	if err != nil {
+		return nil, err
+	}
+	prefix := site.DeployPrefix(opts.Site, id)
+
+	res := &Result{Deploy: id}
+	var files, size atomic.Int64
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(opts.Parallel)
+	err = filepath.WalkDir(opts.Dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if gctx.Err() != nil {
+			return gctx.Err()
+		}
+		if d.IsDir() || !d.Type().IsRegular() {
+			return nil // symlinks and devices are never part of a built site
+		}
+		rel, err := filepath.Rel(opts.Dir, p)
+		if err != nil {
+			return err
+		}
+		key := filepath.ToSlash(rel)
+		if strings.HasPrefix(key, "../") {
+			return fmt.Errorf("%s escapes %s", p, opts.Dir)
+		}
+		g.Go(func() error {
+			n, err := upload(gctx, opts.Bucket, p, prefix+key)
+			if err != nil {
+				return fmt.Errorf("upload %s: %w", key, err)
+			}
+			files.Add(1)
+			size.Add(n)
+			return nil
+		})
+		return nil
+	})
+	if werr := g.Wait(); werr != nil && err == nil {
+		err = werr
+	}
+	if err != nil {
+		return nil, err
+	}
+	res.Files, res.Bytes = files.Load(), size.Load()
+
+	meta := &site.Meta{
+		Deploy:      id,
+		Title:       opts.Title,
+		Description: opts.Description,
+		RepoURL:     opts.RepoURL,
+		Updated:     now.UTC().Truncate(time.Second),
+	}
+	if err := site.WriteMeta(ctx, opts.Bucket, opts.Site, meta); err != nil {
+		return nil, fmt.Errorf("point %s at %s: %w", opts.Site, id, err)
+	}
+	return res, nil
+}
+
+func upload(ctx context.Context, b *blob.Bucket, file, key string) (int64, error) {
+	f, err := os.Open(file)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = f.Close() }()
+	ct := content.TypeOf(key)
+	if ct == "" {
+		ct = "application/octet-stream"
+	}
+	w, err := b.NewWriter(ctx, key, &blob.WriterOptions{ContentType: ct})
+	if err != nil {
+		return 0, err
+	}
+	n, err := w.ReadFrom(f)
+	if cerr := w.Close(); err == nil {
+		err = cerr
+	}
+	return n, err
+}
+
+// Project is what publish reads from a zensical.toml (or the mkdocs-style
+// [project] table it carries) to describe the site.
+type Project struct {
+	SiteName        string `toml:"site_name"`
+	SiteDescription string `toml:"site_description"`
+	RepoURL         string `toml:"repo_url"`
+}
+
+// ReadProject reads the [project] table of a zensical.toml. A missing file is
+// not an error: it returns an empty Project.
+func ReadProject(file string) (Project, error) {
+	var doc struct {
+		Project Project `toml:"project"`
+	}
+	_, err := toml.DecodeFile(file, &doc)
+	if errors.Is(err, fs.ErrNotExist) {
+		return Project{}, nil
+	}
+	if err != nil {
+		return Project{}, fmt.Errorf("read %s: %w", file, err)
+	}
+	return doc.Project, nil
+}

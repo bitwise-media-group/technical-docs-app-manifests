@@ -1,0 +1,120 @@
+// Copyright 2026 BitWise Media Group Ltd
+// SPDX-License-Identifier: MIT
+
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/bitwise-media-group/technical-docs-app-manifests/internal/auth"
+	"github.com/bitwise-media-group/technical-docs-app-manifests/internal/server"
+	"github.com/bitwise-media-group/technical-docs-app-manifests/internal/version"
+)
+
+func serveCmd() *cobra.Command {
+	var (
+		listen, bucketURL, externalURL, oidcDir, allowedGroups string
+		pointerTTL, sessionTTL                                 time.Duration
+		insecureNoAuth                                         bool
+	)
+	cmd := &cobra.Command{
+		Use:   "serve",
+		Short: "Serve the bucket's sites behind a dex sign-in",
+		Long: `Serve every site in the bucket with GitHub Pages semantics, and an index of
+them at /. Every page needs a dex sign-in: the OIDC client (issuer, clientID,
+clientSecret) is read from the files of the mounted DexClient Secret in
+--oidc-dir, and the redirect URI is <--external-url>/_/auth/callback.
+
+/_/healthz and /_/readyz (the bucket is reachable) are unauthenticated.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			ctx := cmd.Context()
+			log := slog.Default()
+			bucket, err := openBucket(ctx, bucketURL)
+			if err != nil {
+				return err
+			}
+			defer func() { _ = bucket.Close() }()
+
+			var authn *auth.Authenticator
+			if insecureNoAuth {
+				if err := loopbackOnly(listen); err != nil {
+					return err
+				}
+				log.Warn("serving WITHOUT authentication (--insecure-no-auth); development only")
+			} else {
+				cfg, err := auth.ConfigFromDir(oidcDir)
+				if err != nil {
+					return fmt.Errorf("read the OIDC client from --oidc-dir: %w", err)
+				}
+				cfg.ExternalURL = externalURL
+				cfg.AllowedGroups = splitList(allowedGroups)
+				cfg.SessionTTL = sessionTTL
+				cfg.Logger = log
+				if authn, err = auth.New(cfg); err != nil {
+					return err
+				}
+			}
+
+			srv := &http.Server{
+				Addr: listen,
+				Handler: server.New(server.Options{
+					Bucket: bucket, Auth: authn, PointerTTL: pointerTTL, Logger: log,
+				}),
+				ReadHeaderTimeout: 10 * time.Second,
+				IdleTimeout:       120 * time.Second,
+			}
+			errc := make(chan error, 1)
+			go func() { errc <- srv.ListenAndServe() }()
+			log.Info("serving", "addr", listen, "version", version.Version, "auth", authn != nil)
+			select {
+			case err := <-errc:
+				return err
+			case <-ctx.Done():
+			}
+			shutdown, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				return err
+			}
+			return nil
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&listen, "listen", ":8080", "listen address")
+	f.StringVar(&bucketURL, "bucket", "", "bucket URL: gs://<bucket>, s3://<bucket>?region=<region>, file:///<dir>")
+	f.StringVar(&externalURL, "external-url", "", "the origin users reach tldr at, e.g. https://oss.example.com")
+	f.StringVar(&oidcDir, "oidc-dir", "/etc/tldr/oidc",
+		"directory holding the DexClient Secret's issuer, clientID and clientSecret files")
+	f.StringVar(&allowedGroups, "allowed-groups", "",
+		"comma-separated groups allowed to sign in; empty allows every dex user")
+	f.DurationVar(&pointerTTL, "pointer-ttl", 30*time.Second, "how long site.json and the index are cached")
+	f.DurationVar(&sessionTTL, "session-ttl", time.Hour, "how long a sign-in lasts")
+	f.BoolVar(&insecureNoAuth, "insecure-no-auth", false,
+		"serve without authentication (development only; requires a loopback --listen)")
+	return cmd
+}
+
+// loopbackOnly refuses --insecure-no-auth on anything but a loopback
+// listener, so the flag can never expose the bucket on a pod network.
+func loopbackOnly(listen string) error {
+	host, _, err := net.SplitHostPort(listen)
+	if err != nil {
+		return fmt.Errorf("--listen %q: %w", listen, err)
+	}
+	if host == "localhost" {
+		return nil
+	}
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		return nil
+	}
+	return fmt.Errorf("--insecure-no-auth requires a loopback --listen (127.0.0.1:<port>), not %q", listen)
+}
