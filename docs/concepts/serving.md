@@ -1,0 +1,68 @@
+# Serving & sign-in
+
+`tldr serve` answers every request from the bucket. It reads a site's pointer, `sites/<site>/site.json`, to find the
+live deploy, then the requested object under `sites/<site>/deploys/<deploy>/`.
+
+## Path resolution
+
+GitHub Pages semantics, so a site built for `https://<org>.github.io/<repo>/` serves unchanged:
+
+| Request          | Served                                                                                       |
+| ---------------- | -------------------------------------------------------------------------------------------- |
+| `/`              | the index of every site with a `site.json`, sorted by title                                  |
+| `/_/sites.json`  | the same, as JSON                                                                            |
+| `/<site>`        | 301 to `/<site>/` (the query string is kept)                                                 |
+| `/<site>/a/b/`   | `a/b/index.html`                                                                             |
+| `/<site>/a/b`    | the object `a/b`; else 301 to `a/b/` when `a/b/index.html` exists; else `a/b.html`; else 404 |
+| anything missing | the site's own `404.html` with status 404; else a built-in 404 page                          |
+
+Requests other than `GET` and `HEAD` get a 405. A path with a `.` or `..` segment, a backslash or a control byte (NUL
+included, encoded or not) gets a 400 before it reaches the bucket. A site name must match `^[a-z0-9][a-z0-9._-]{0,99}$`,
+so `_` and every name starting with it stay reserved for the server's own `/_/` paths.
+
+## Response headers
+
+- **Content-Type** comes from the file extension (a built-in table, independent of the host's `mime.types`), falling
+  back to the object's own type.
+- **ETag** and **Last-Modified** pass through from the bucket. `If-None-Match` (or `If-Modified-Since` without it)
+  answers 304.
+- **Cache-Control** is always `private`, since every page sits behind a login. HTML is `no-cache`, so a publish shows on
+  the next navigation. Fingerprinted assets (`bundle.1a2b3c4d.min.js`) are cached for a year as `immutable`. Anything
+  else is cached for five minutes.
+- **Security headers**: `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`,
+  `Content-Security-Policy: frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN`.
+
+## Caching pointers
+
+Each replica caches site pointers and the index for `--pointer-ttl` (30 seconds), including negative answers for sites
+that don't exist. A publish is visible within that window, and a stream of requests costs object reads only.
+
+## Sign-in
+
+Everything except `/_/healthz`, `/_/readyz` and the two auth endpoints needs a session.
+
+1. A request without one is redirected to dex: the authorization code flow with PKCE, a `state` and a `nonce`. These
+   ride in a short-lived sealed cookie scoped to `/_/auth/callback`. Only navigations start a sign-in: `/_/sites.json`,
+   and any request a browser marks as something else (`Sec-Fetch-Mode` other than `navigate`: a fetch, an image, a
+   script), gets a 401. Otherwise each would start a sign-in of its own and overwrite the login cookie of the navigation
+   that is signing in.
+2. dex returns to `/_/auth/callback`. The server checks the state, redeems the code with the PKCE verifier, verifies the
+   ID token and its nonce, and checks `allowed_groups`.
+3. The session is an AES-GCM sealed cookie (`HttpOnly`, `Secure`, `SameSite=Lax`) carrying `sub`, `email`, the allowed
+   groups the user holds and an expiry. The sealing key is derived with HKDF from the dex client secret, so every
+   replica shares it with no extra Secret, and rotating the client secret signs everyone out.
+4. After `--session-ttl` (an hour) the next request signs in again. dex's own session makes that silent.
+
+The return path is checked before every redirect: only same-origin paths survive, so `//evil.example.com` and
+`https://…` become `/`. `/_/auth/logout` clears the session.
+
+The client is the image's `DexClient`. dex-client-controller writes its `issuer`, `clientID` and `clientSecret` to the
+`tldr-dex-client` Secret, which the Deployment mounts at `/etc/tldr/oidc`.
+
+## Local runs
+
+```sh
+go run ./cmd/tldr serve --bucket "file://$PWD/.build/bucket" --insecure-no-auth --listen 127.0.0.1:8080
+```
+
+`--insecure-no-auth` is for development only. The server refuses it on anything but a loopback listener.
