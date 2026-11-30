@@ -50,7 +50,7 @@ applied and tldr never serves unauthenticated. See the repository README for the
 
 | Name | Source | Version |
 | ---- | ------ | ------- |
-| application | git::https://github.com/bitwise-media-group/terraform-aws-eks-flux.git//modules/application | 9fa078f941c9ba8ef97d38eb1fd9ebea01a80999 |
+| application | bitwise-media-group/eks-flux/aws//modules/application | 0.2.1 |
 
 ## Resources
 

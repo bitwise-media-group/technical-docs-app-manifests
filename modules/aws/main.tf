@@ -202,7 +202,8 @@ resource "aws_s3_bucket_policy" "main" {
 # ConfigMap tldr-vars, roles <cluster>-tldr and <cluster>-tldr-cleanup) is the
 # one the manifests expect.
 module "application" {
-  source = "git::https://github.com/bitwise-media-group/terraform-aws-eks-flux.git//modules/application?ref=14fb3e087c365fbc5610929bbf64e744a15aaea5" # v0.2.0
+  source  = "bitwise-media-group/eks-flux/aws//modules/application"
+  version = "0.2.1"
 
   name    = "tldr"
   cluster = var.cluster
