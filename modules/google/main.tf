@@ -123,7 +123,7 @@ resource "google_storage_bucket_iam_member" "main" {
 # application module: every name it mints (release application-tldr,
 # ConfigMap tldr-vars) is the one the manifests expect.
 module "application" {
-  source = "git::https://github.com/bitwise-media-group/terraform-google-gke-flux.git//modules/application?ref=ddc4be2df68bf7e24f59d7bb646e5a440a79b204"
+  source = "git::https://github.com/bitwise-media-group/terraform-google-gke-flux.git//modules/application?ref=1b055339278dec1e76849f58ed0319ded930d829" # v0.1.0
 
   name    = "tldr"
   cluster = var.cluster
