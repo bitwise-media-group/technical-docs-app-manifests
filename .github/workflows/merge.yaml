@@ -48,7 +48,7 @@ permissions: {}
 
 jobs:
     merge:
-        uses: bitwise-media-group/github-workflows/.github/workflows/merge.yaml@67215effe1e541e699905fb62b7a48b7293f935c # v8.3.0
+        uses: bitwise-media-group/github-workflows/.github/workflows/merge.yaml@8227860743622e23d8ed2bc059841bedac2e668f # v8.5.0
         with:
             app-client-id: ${{ vars.FF_MERGE_CLIENT_ID }}
         secrets:
