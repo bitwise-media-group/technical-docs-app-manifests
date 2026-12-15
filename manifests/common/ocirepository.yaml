@@ -1,0 +1,41 @@
+# Copyright 2026 BitWise Media Group Ltd
+# SPDX-License-Identifier: MIT
+
+# tldr's Helm chart, published by bitwise-media-group/tldr's helm.yaml
+# workflow to ghcr (a public package: anonymous pulls, provider generic, no
+# cloud credential) and followed from there rather than mirrored into the
+# platform registry. The range admits stable X.Y.Z releases below 1.0.0 only:
+# the chart's edge builds (X.Y.Z-edge.<yyyymmddhhmmss>.g<sha7>) are
+# pre-releases, outside any plain range, so a tldr release rolls the
+# HelmRelease on the next reconcile and a major moves only by widening the
+# range here. The chart and the server image release together (the image tag
+# defaults to v<appVersion>), so the chart pick is the image pick.
+#
+# The chart is verified keylessly on every cluster, whatever the platform's
+# signing mode - a KMS-keyed cluster's key never signed a first-party ghcr
+# artifact: a Fulcio certificate from GitHub Actions for TLDR_CHART_SUBJECT
+# (tldr's helm.yaml on main, from modules/{aws,google} chart_subject).
+# Single-quoted: the values are regexes whose backslashes a double-quoted
+# scalar would mangle.
+#
+# Constraint order matters: kustomize drops the quotes, so the range must not
+# start with '>' or YAML reads it as a folded block scalar.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: tldr
+  namespace: tldr
+spec:
+  interval: 1h
+  url: oci://ghcr.io/bitwise-media-group/tldr/charts/tldr
+  provider: generic
+  ref:
+    semver: "<1.0.0 >=0.1.0"
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  verify:
+    provider: cosign
+    matchOIDCIdentity:
+      - issuer: '^https://token\.actions\.githubusercontent\.com$'
+        subject: '${TLDR_CHART_SUBJECT}'

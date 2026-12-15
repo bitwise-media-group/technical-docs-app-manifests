@@ -1,0 +1,18 @@
+# Copyright 2026 BitWise Media Group Ltd
+# SPDX-License-Identifier: MIT
+#
+# The cloud-neutral core of tldr: the namespace, tldr's own Helm chart from
+# ghcr (ocirepository: followed by semver, verified against tldr's chart
+# signing identity), its release (helmrelease, plus the values ConfigMap it
+# reads the free-form settings from) and the image policy for tldr's own
+# signature (policy). The per-cloud trees (../aws, ../google) only switch on
+# the chart's own gateway extras: an ingress policy for the Cilium Gateway, a
+# health check for the GKE one.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - ocirepository.yaml
+  - values.yaml
+  - helmrelease.yaml
+  - policy.yaml

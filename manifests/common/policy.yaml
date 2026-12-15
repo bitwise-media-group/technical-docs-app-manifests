@@ -1,0 +1,145 @@
+# Copyright 2026 BitWise Media Group Ltd
+# SPDX-License-Identifier: MIT
+
+# Image verification for the tldr namespace. The platform's
+# verify-platform-signature policy verifies every pod image against the
+# platform publish identity (the flux-containers mirror); the tldr server
+# image comes straight from ghcr (ghcr.io/bitwise-media-group/tldr), signed
+# by goreleaser inside the org's shared release workflow - a different
+# identity - so the platform rule can never pass it. Following the platform's
+# "own image signer" contract, two objects restore closure:
+#
+#   - a PolicyException (in the kyverno namespace, the only one kyverno
+#     reads exceptions from) that exempts the tldr namespace from the
+#     platform policy, and
+#   - the verify-tldr-signature ImageValidatingPolicy below, scoped to the
+#     same namespace, verifying the tldr image against tldr's release
+#     identity and every other image against the platform identity - so every
+#     image in the namespace is still verified by exactly one policy, and the
+#     exception can never widen into "unverified".
+#
+# An image policy honours only whole-resource exceptions, so the exemption is
+# by namespace; scoping on request.namespace also covers the Deployment,
+# ReplicaSet, CronJob and Job kyverno checks beside the pods.
+apiVersion: policies.kyverno.io/v1
+kind: PolicyException
+metadata:
+  name: tldr-images
+  namespace: kyverno
+spec:
+  policyRefs:
+    - kind: ImageValidatingPolicy
+      name: verify-platform-signature
+  matchConditions:
+    - name: tldr-namespace
+      expression: >-
+        request.namespace == 'tldr'
+---
+# The policy rides a ResourceSet because the platform attestor's SHAPE
+# follows the signing mode and needs a text template: keyless clusters trust
+# the platform's Fulcio identity (SIGNED_IDENTITY_IMAGES) for every image but
+# tldr's, while KMS-keyed clusters (SIGNED_IDENTITY_KMS_KEY set) verify them
+# against the signing key. KYVERNO_FAILURE_ACTION maps Enforce onto Deny,
+# exactly as on the platform policy.
+#
+# The tldr attestor is keyless on EVERY cluster: a KMS-keyed cluster's key
+# never signed a first-party ghcr image. Its Fulcio identity is the reusable
+# workflow's job_workflow_ref - TLDR_IMAGE_SUBJECT, github-workflows'
+# release.yaml by default (modules/{aws,google} image_subject) - pinned to
+# builds of bitwise-media-group/tldr itself through the githubWorkflowRepository
+# extension, since every org repository releases through that same workflow.
+# The issuer is GitHub Actions' literally: a keyed cluster publishes
+# SIGNED_IDENTITY_ISSUER empty.
+#
+# Signatures are cosign v3 sigstore bundles attached via the OCI referrers
+# API. Registry auth is per-policy for this kind: the cloud's provider is
+# named for the platform registry the other images come from (the tldr image
+# is public and needs none). Digest rewriting and verifyDigest stay off, as on
+# the platform policy.
+apiVersion: fluxcd.controlplane.io/v1
+kind: ResourceSet
+metadata:
+  name: tldr-policy
+  namespace: tldr
+spec:
+  resourcesTemplate: |
+    # compared inline, not via spec.inputs: post-build substitution turns
+    # an empty input into null, the key vanishes on apply, and the
+    # template's missingkey=error fails the build
+    << $keyed := ne "${SIGNED_IDENTITY_KMS_KEY:=}" "" >>
+    << $aws := eq "${OCI_PROVIDER:=gcp}" "aws" >>
+    << $enforce := eq "${KYVERNO_FAILURE_ACTION:=Audit}" "Enforce" >>
+    ---
+    apiVersion: policies.kyverno.io/v1
+    kind: ImageValidatingPolicy
+    metadata:
+      name: verify-tldr-signature
+    spec:
+      validationActions:
+        - << if $enforce >>Deny<< else >>Audit<< end >>
+      failurePolicy: Fail
+      webhookConfiguration:
+        timeoutSeconds: 30
+      matchConstraints:
+        resourceRules:
+          - apiGroups: [""]
+            apiVersions: ["v1"]
+            operations: ["CREATE", "UPDATE"]
+            resources: ["pods"]
+      matchConditions:
+        - name: tldr-namespace
+          expression: >-
+            request.namespace == 'tldr'
+      # Every image: `images` carries only the matched ones, and the
+      # platform-identity rule below must see sidecars and init images too.
+      matchImageReferences:
+        - glob: "*"
+      credentials:
+        providers:
+          - << if $aws >>amazon<< else >>google<< end >>
+      attestors:
+        # Single-quoted: the values are regexes whose backslashes a
+        # double-quoted scalar would mangle.
+        - name: tldr
+          cosign:
+            keyless:
+              identities:
+                - subjectRegExp: '${TLDR_IMAGE_SUBJECT}'
+                  issuerRegExp: '^https://token\.actions\.githubusercontent\.com$'
+              additionalExtensions:
+                githubWorkflowRepository: bitwise-media-group/tldr
+        - name: platform
+          cosign:
+            << if $keyed >>
+            key:
+              kms: << if $aws >>awskms:///${SIGNED_IDENTITY_KMS_KEY:=}<< else >>gcpkms://${SIGNED_IDENTITY_KMS_KEY:=}<< end >>
+            << else >>
+            keyless:
+              identities:
+                - subjectRegExp: '${SIGNED_IDENTITY_IMAGES}'
+                  issuerRegExp: '${SIGNED_IDENTITY_ISSUER}'
+            << end >>
+      validationConfigurations:
+        required: true
+        mutateDigest: false
+        verifyDigest: false
+      variables:
+        - name: allImages
+          expression: >-
+            images.?containers.orValue([]) + images.?initContainers.orValue([]) + images.?ephemeralContainers.orValue([])
+        - name: tldrImages
+          expression: >-
+            variables.allImages.filter(image, image.startsWith('ghcr.io/bitwise-media-group/tldr:') || image.startsWith('ghcr.io/bitwise-media-group/tldr@'))
+      validations:
+        - expression: >-
+            variables.tldrImages.all(image, verifyImageSignatures(image, [attestors.tldr]) > 0)
+          message: the tldr image must carry tldr's release workflow signature
+        # Everything else in the namespace (a debug container, a future
+        # sidecar) is held to the platform identity, exactly as the exempted
+        # platform policy would have - the exception moves the check, it
+        # does not remove it.
+        - expression: >-
+            variables.allImages
+            .filter(image, !(image in variables.tldrImages))
+            .all(image, verifyImageSignatures(image, [attestors.platform]) > 0)
+          message: every other image must carry the platform publish workflow's signature

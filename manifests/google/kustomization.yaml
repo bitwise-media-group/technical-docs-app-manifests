@@ -1,0 +1,35 @@
+# Copyright 2026 BitWise Media Group Ltd
+# SPDX-License-Identifier: MIT
+#
+# The google tree (what the seed applies on GKE): the cloud-neutral core, with
+# the chart's HealthCheckPolicy switched on. The GKE Gateway's managed load
+# balancer health-checks backend pods with a default GET / unless told
+# otherwise, and / on tldr is the index - behind the dex sign-in, so it
+# answers 302 and the NEG endpoints go unhealthy ("no healthy upstream"). The
+# policy points the probe at the unauthenticated readiness endpoint instead.
+# HealthCheckPolicy is the GKE Gateway dialect: the kind does not exist on an
+# aws cluster.
+#
+# The bucket grants are resource-side IAM bindings modules/google makes on
+# the KSAs' direct Workload Identity principals, so nothing here names a
+# Google service account.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../common
+patches:
+  - target:
+      group: helm.toolkit.fluxcd.io
+      kind: HelmRelease
+      name: tldr
+    patch: |-
+      apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      metadata:
+        name: tldr
+        namespace: tldr
+      spec:
+        values:
+          gke:
+            healthCheckPolicy:
+              enabled: true

@@ -1,0 +1,33 @@
+# Copyright 2026 BitWise Media Group Ltd
+# SPDX-License-Identifier: MIT
+
+# The HelmRelease's free-form string values, merged under its own values
+# (valuesFrom first, values last). They live here, inside a block string,
+# because post-build substitution is textual over the re-serialized YAML,
+# where the redundant quotes of a plain value are already gone:
+#
+#   - TLDR_ALLOWED_GROUPS is empty by default (no group restriction), which in
+#     a plain value becomes null on the cluster (the harness's null guard
+#     fails it);
+#   - TLDR_CLEANUP_SCHEDULE is any cron expression, and one that starts with
+#     '*' or '@' (*/30 * * * *, @daily) would parse as a YAML alias or a
+#     reserved indicator.
+#
+# Inside the block string the quotes are part of the text, so both survive as
+# strings. helm-controller watches the ConfigMap (the watch label), so a
+# tldr-vars change upgrades the release on the next reconcile.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tldr-values
+  namespace: tldr
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
+data:
+  values.yaml: |
+    server:
+      # the chart takes a comma-separated string; empty admits every user
+      # dex authenticates
+      allowedGroups: "${TLDR_ALLOWED_GROUPS}"
+    cleanup:
+      schedule: "${TLDR_CLEANUP_SCHEDULE}"

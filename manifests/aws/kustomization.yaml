@@ -1,0 +1,34 @@
+# Copyright 2026 BitWise Media Group Ltd
+# SPDX-License-Identifier: MIT
+#
+# The aws tree (what the seed applies on EKS): the cloud-neutral core, with
+# the chart's CiliumNetworkPolicy switched on. The server then takes traffic
+# from the Cilium Gateway's data plane and nothing else: the node-local
+# Envoy's traffic carries the reserved `ingress` identity, which is not a pod,
+# so only a CNP (fromEntities: ingress) can name it; the kubelet's probes
+# arrive as the `host` entity, which Cilium's node allow already admits. The
+# cleanup CronJob's pods listen on nothing and are not selected.
+#
+# The bucket access is the two Pod Identity roles modules/aws mints through
+# modules/application's workload_grants (keyed by namespace/service account),
+# so the ServiceAccounts carry no annotation.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../common
+patches:
+  - target:
+      group: helm.toolkit.fluxcd.io
+      kind: HelmRelease
+      name: tldr
+    patch: |-
+      apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      metadata:
+        name: tldr
+        namespace: tldr
+      spec:
+        values:
+          cilium:
+            networkPolicy:
+              enabled: true

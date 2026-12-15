@@ -1,0 +1,75 @@
+# Copyright 2026 BitWise Media Group Ltd
+# SPDX-License-Identifier: MIT
+
+# tldr, from its own chart (ocirepository.yaml):
+#
+#   - ServiceAccounts tldr (the server: reads the bucket) and tldr-cleanup
+#     (the CronJob: lists and deletes deploys). The chart names them
+#     <fullname> and <fullname>-cleanup, and the release name tldr makes the
+#     fullname tldr, so the names are the contract with modules/{aws,google},
+#     which grant exactly ns/tldr/sa/tldr and ns/tldr/sa/tldr-cleanup on the
+#     bucket - rename the release and the grants silently stop matching.
+#     Neither carries an annotation: GKE's direct Workload Identity names the
+#     KSA itself as the IAM principal, and on EKS the Pod Identity
+#     associations modules/application makes are keyed by namespace/service
+#     account.
+#   - Deployment, Service and PodDisruptionBudget tldr: two replicas of
+#     `tldr serve`, stateless (the session is a sealed cookie), reading the
+#     bucket at TLDR_BUCKET_URL.
+#   - HTTPRoute tldr: ${TLDR_HOST}.${PLATFORM_DOMAIN} (the externalURL's
+#     host) on the platform gateway's wildcard listener and certificate;
+#     external-dns publishes it.
+#   - DexClient tldr: dex-client-controller registers it and writes its
+#     credentials to Secret tldr-dex-client (issuer, clientID, clientSecret),
+#     which the server mounts as files. The seed depends on dex, so the kind
+#     exists wherever this applies: there is no unauthenticated mode.
+#   - CronJob tldr-cleanup: `tldr cleanup` on TLDR_CLEANUP_SCHEDULE, keeping
+#     the live deploy plus TLDR_KEEP_DEPLOYS per site.
+#
+# The image is the chart's default, ghcr.io/bitwise-media-group/tldr at
+# v<appVersion>: the chart and the image release together, so following the
+# chart follows the server. Kyverno verifies its signature at admission
+# (policy.yaml).
+#
+# Values whose substituted text could change type on the cluster live in the
+# tldr-values ConfigMap (values.yaml); everything here substitutes into a
+# value that stays well-typed whatever the modules publish.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: tldr
+  namespace: tldr
+spec:
+  releaseName: tldr
+  interval: 30m
+  # the first install also waits on dex-client-controller minting the client
+  # Secret the server mounts; the seed's own timeout is 10m
+  timeout: 8m
+  chartRef:
+    kind: OCIRepository
+    name: tldr
+    namespace: tldr
+  install:
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  valuesFrom:
+    - kind: ConfigMap
+      name: tldr-values
+      valuesKey: values.yaml
+  values:
+    bucket: ${TLDR_BUCKET_URL}
+    server:
+      externalURL: https://${TLDR_HOST}.${PLATFORM_DOMAIN}
+    cleanup:
+      keep: ${TLDR_KEEP_DEPLOYS}
+    dexClient:
+      enabled: true
+    # the hostname defaults to the externalURL's host
+    httpRoute:
+      enabled: true
+      parentRefs:
+        - name: platform
+          namespace: gateway
