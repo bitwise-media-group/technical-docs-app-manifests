@@ -34,7 +34,7 @@ permissions: {}
 
 jobs:
     release:
-        uses: bitwise-media-group/github-workflows/.github/workflows/release.yaml@c80b263c992374085ef31221ccaeddd765bf9445 # v8.5.1
+        uses: bitwise-media-group/github-workflows/.github/workflows/release.yaml@08836487d2ae5f92ae1d635ec0f43d2777577f5b # v9.0.0
         # ceiling for the reusable workflow's release-please job. GitHub resolves
         # a reusable workflow's permissions as the union of every job and ignores
         # `if:`, so the caller grants the goreleaser job's ceiling even though it
@@ -92,7 +92,7 @@ jobs:
                   persist-credentials: false
                   submodules: true # the toolchain at .mise/ pins patchy and cosign
 
-            - uses: bitwise-media-group/github-workflows/.github/actions/patchy-publish@c80b263c992374085ef31221ccaeddd765bf9445 # v8.5.1
+            - uses: bitwise-media-group/github-workflows/.github/actions/patchy-publish@08836487d2ae5f92ae1d635ec0f43d2777577f5b # v9.0.0
               with:
                   mode: ${{ needs.release.outputs.release_created == 'true' && 'promote' || 'edge' }}
                   version: ${{ needs.release.outputs.release_created == 'true' && needs.release.outputs.version || '' }}
